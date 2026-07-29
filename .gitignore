@@ -1,0 +1,17 @@
+*/__pycache__/*
+**/__pycache__/
+checkpoints/*
+bert-base-uncased/*
+pycocoevalcap/bleu/__pycache__/*
+pycocoevalcap/cider/__pycache__/*
+pycocoevalcap/meteor/__pycache__/*
+pycocoevalcap/rouge/__pycache__/*
+*.log
+results/*
+
+# Local datasets, derived clinical data, and credentials
+data/
+*.npy
+*.npz
+.env
+.env.*
