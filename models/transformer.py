@@ -12,13 +12,8 @@ from typing import Optional, List
 import math
 
 import torch
-import torch.backends.cudnn as cudnn
 import torch.nn.functional as F
 from torch import nn, Tensor
-
-cudnn.deterministic = True
-torch.manual_seed(1234)
-torch.cuda.manual_seed(1234)
 
 class Transformer(nn.Module):
 

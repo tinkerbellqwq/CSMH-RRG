@@ -39,7 +39,10 @@ class CheXbertMetrics():
         for i in range(0, length, mbatch_size):
             yield gts[i:min(i + mbatch_size, length)], res[i:min(i + mbatch_size, length)]
 
-    def compute(self, gts, res):
+    def compute(self, gts, res, aggregation='disease_macro'):
+        if aggregation not in {'disease_macro', 'example'}:
+            raise ValueError(f'Unsupported CheXbert aggregation: {aggregation}')
+
         gts_chexbert = []
         res_chexbert = []
         for gt, re in self.mini_batch(gts, res, self.mbatch_size):
@@ -70,11 +73,30 @@ class CheXbertMetrics():
         recall_class = np.nan_to_num(tp_cls / (tp_cls + fn_cls))
         f1_class = np.nan_to_num(tp_cls / (tp_cls + 0.5 * (fp_cls + fn_cls)))
 
+        example_precision = np.nan_to_num(tp_eg / (tp_eg + fp_eg)).mean()
+        example_recall = np.nan_to_num(tp_eg / (tp_eg + fn_eg)).mean()
+        example_f1 = np.nan_to_num(tp_eg / (tp_eg + 0.5 * (fp_eg + fn_eg))).mean()
+        macro_precision = precision_class.mean()
+        macro_recall = recall_class.mean()
+        macro_f1 = f1_class.mean()
+
+        if aggregation == 'disease_macro':
+            precision, recall, f1 = macro_precision, macro_recall, macro_f1
+        else:
+            precision, recall, f1 = example_precision, example_recall, example_f1
+
         scores = {
-            # example-based CE metrics
-            'ce_precision': np.nan_to_num(tp_eg / (tp_eg + fp_eg)).mean(),
-            'ce_recall': np.nan_to_num(tp_eg / (tp_eg + fn_eg)).mean(),
-            'ce_f1': np.nan_to_num(tp_eg / (tp_eg + 0.5 * (fp_eg + fn_eg))).mean(),
+            # The unqualified CE values follow the selected protocol.
+            'ce_precision': float(precision),
+            'ce_recall': float(recall),
+            'ce_f1': float(f1),
+            # Record both protocols to make non-comparable results explicit.
+            'ce_precision_disease_macro': float(macro_precision),
+            'ce_recall_disease_macro': float(macro_recall),
+            'ce_f1_disease_macro': float(macro_f1),
+            'ce_precision_example': float(example_precision),
+            'ce_recall_example': float(example_recall),
+            'ce_f1_example': float(example_f1),
             'ce_num_examples': float(len(res_chexbert)),
         }
         return scores

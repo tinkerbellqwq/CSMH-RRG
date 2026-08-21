@@ -9,7 +9,7 @@ from tqdm import tqdm
 
 def construct_clinical_context(indications):
     context = []
-    for key in ['Indication', 'History', 'Comparison', 'Technique', 'Prior Findings']:
+    for key in ['Indication', 'History', 'Comparison', 'Technique']:
         if key in indications and indications[key]:
             context.append(f"{key}: {indications[key]}")
     
@@ -24,8 +24,8 @@ def main():
     )
     parser.add_argument(
         '--annotation_path',
-        default='data/mimic_cxr/mimic_annotation_promptmrg.json',
-        help='PromptMRG annotation JSON',
+        required=True,
+        help='annotation JSON for the selected experimental protocol',
     )
     parser.add_argument(
         '--output_path',

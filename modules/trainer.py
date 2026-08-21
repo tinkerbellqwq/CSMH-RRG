@@ -231,7 +231,9 @@ class Trainer(BaseTrainer):
             self.base_probs = logits # update class distribution
             val_met = self.metric_ftns({i: [gt] for i, gt in enumerate(val_gts)},
                                        {i: [re] for i, re in enumerate(val_res)})
-            val_ce = self.chexbert_metrics.compute(val_gts, val_res)
+            val_ce = self.chexbert_metrics.compute(
+                val_gts, val_res, aggregation=self.args.ce_aggregation
+            )
             log.update(**{'val_' + k: v for k, v in val_met.items()})
             log.update(**{'val_' + k: v for k, v in val_ce.items()})
 
@@ -249,7 +251,9 @@ class Trainer(BaseTrainer):
                 test_gts.extend(ground_truths)
             test_met = self.metric_ftns({i: [gt] for i, gt in enumerate(test_gts)},
                                         {i: [re] for i, re in enumerate(test_res)})
-            test_ce = self.chexbert_metrics.compute(test_gts, test_res)
+            test_ce = self.chexbert_metrics.compute(
+                test_gts, test_res, aggregation=self.args.ce_aggregation
+            )
             log.update(**{'test_' + k: v for k, v in test_met.items()})
             log.update(**{'test_' + k: v for k, v in test_ce.items()})
         return log

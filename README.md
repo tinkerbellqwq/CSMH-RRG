@@ -1,16 +1,46 @@
-# Med-PromptMRG
+# CSMH-RRG
+
+Reference implementation for the manuscript *Can Clinical Guidance and
+Hyperbolic Geometry Reduce Long-Tailed Bias in Radiology Report Generation?*
+
+## Reproducibility status
+
+`configs/primary_mimic_cxr_full.json` and the MIMIC-CXR shell scripts record
+the configuration used for the primary results in the manuscript: the
+RADAR-filtered split of 162,955/1,286/2,461 samples, the Full CSMH-RRG model,
+disease-wise macro CheXbert evaluation, and the validation BLEU-4 selection
+rule. The configuration also records the selected checkpoint's SHA-256 hash,
+state-dict dimensions and scalar values, and the full-precision primary test
+metrics reported in the manuscript.
+
+The protocol-aligned PromptMRG/REVTAF comparison is a separate retraining on a
+different split with example-based CheXbert aggregation. Do not use the primary
+scripts or its output to reproduce those underlined table entries, and do not
+rank results across the two protocols.
+
+The MIMIC-CXR annotations, retrieval features, clinical-context features,
+checkpoints, and generated reports are excluded from version control under the
+applicable data-use agreement. Each primary run writes its parsed arguments to
+`run_config.json` next to the checkpoint. An authorized user must supply the
+same base annotation, RADAR annotation, retrieval assets, and Full-model
+checkpoint; the checkpoint hash in the configuration then verifies the
+checkpoint identity.
 
 
 ## Requirements
 
-- Python 3.10
-- PyTorch with a CUDA version compatible with the local system
+- Python 3.10.18
+- PyTorch 2.9.0 with a CUDA build compatible with the local system
 - Dependencies listed in `requirements.txt`
+
+The reported experiments used Ubuntu 24.04 and an NVIDIA GeForce RTX 4090 D
+GPU. CUDA and driver versions were not fixed by the manuscript and must be
+recorded for a new reproduction run.
 
 Create an environment and install the dependencies:
 
 ```bash
-git clone git@gitee.com:tinkerbellqwq/CSMH-RRG.git
+git clone https://github.com/tinkerbellqwq/CSMH-RRG.git
 cd CSMH-RRG
 
 conda create -n CSMH-RRG python=3.10
@@ -23,15 +53,33 @@ pip install -r requirements.txt
 ### MIMIC-CXR
 
 Download MIMIC-CXR-JPG from
-[PhysioNet](https://physionet.org/content/mimic-cxr-jpg/2.0.0/) and prepare the
-PromptMRG-style split annotation. The annotation must contain `train`, `val`,
-and `test` splits with at least the following fields for each sample:
+[PhysioNet](https://physionet.org/content/mimic-cxr-jpg/2.0.0/). The primary
+protocol requires **two** non-redistributed annotation files:
+
+- A base annotation with `train`, `val`, and `test` lists, whose order matches
+  `labels_indices_{split}.json` and `hash_distance.json`. Each sample must
+  include the fields below.
+- `radar_annotation.json`, with `train`, `val`, and `test` dictionaries keyed
+  by sample `id` and a nonempty `findings` field for retained samples. The
+  loader filters the base lists in their original order and replaces only the
+  report-generation target with this RADAR Findings text. This preserves the
+  alignment of samples, retrieval indices, and retrieval neighbors.
+
+The RADAR-filtered primary partition contains 162,955 training, 1,286
+validation, and 2,461 test samples. A base-annotation sample must include:
 
 - `id`
 - `study_id`
 - `image_path`
 - `report`
 - `labels`
+
+The RADAR annotation format is produced by
+[`data_preparation/annotation_libra2radar.py`](https://github.com/wjhou/Radar/tree/main/data_preparation)
+in [RADAR](https://github.com/wjhou/Radar), which converts the LIBRA
+train/valid/eval Findings files into `train`/`val`/`test` dictionaries. The
+upstream revision used for these release instructions is pinned in
+`configs/primary_mimic_cxr_full.json`.
 
 The retrieval branch also requires the following precomputed files:
 
@@ -43,9 +91,10 @@ The retrieval branch also requires the following precomputed files:
 - `medclip_txt_embeddings/`
 - `base_probs.json`
 
-These assets follow the retrieval-data preparation used by
-[REVTAF-RRG](https://github.com/banbooliang/REVTAF-RRG). Refer to that
-repository for the corresponding feature extraction and download instructions.
+These are the subset of retrieval assets used by this implementation from the
+[REVTAF-RRG](https://github.com/banbooliang/REVTAF-RRG) preparation pipeline.
+That release documents them as features extracted with pretrained MedKLIP; its
+exact upstream revision is pinned in `configs/primary_mimic_cxr_full.json`.
 
 ### IU X-Ray
 
@@ -79,23 +128,27 @@ The expected format is:
 }
 ```
 
-Align the clinical context with the report annotation:
+Align the four manuscript fields (Indication, History, Comparison, and
+Technique) with the base annotation; the primary loader subsequently selects
+the RADAR-filtered subset by id:
 
 ```bash
 python preprocess/extract_clinical_context.py \
   --clinical_context_path data/mimic_cxr/clinical_context.json \
-  --annotation_path data/mimic_cxr/mimic_annotation_promptmrg.json \
+  --annotation_path "$MIMIC_CXR_BASE_ANNOTATION_PATH" \
   --output_path data/mimic_cxr/clinical_context_texts.json
 ```
 
 Encode the aligned text with
 [BiomedVLP-CXR-BERT-specialized](https://huggingface.co/microsoft/BiomedVLP-CXR-BERT-specialized).
-Place the model at `BiomedVLP-CXR-BERT-specialized/`, then run:
+Place the model at `BiomedVLP-CXR-BERT-specialized/`, then run from the
+repository root:
 
 ```bash
-cd preprocess
-python encode_clinical_features.py
-cd ..
+python preprocess/encode_clinical_features.py \
+  --clinical_texts_path data/mimic_cxr/clinical_context_texts.json \
+  --output_dir data/mimic_cxr/clinical_features \
+  --model_path BiomedVLP-CXR-BERT-specialized
 ```
 
 This produces:
@@ -131,7 +184,8 @@ CSMH-RRG/
 ├── data/
 │   ├── mimic_cxr/
 │   │   ├── files/
-│   │   ├── mimic_annotation_promptmrg.json
+│   │   ├── <base_mimic_annotation>.json
+│   │   ├── radar_annotation.json
 │   │   ├── base_probs.json
 │   │   ├── medclip_text_features.json
 │   │   ├── hash_distance.json
@@ -145,7 +199,7 @@ CSMH-RRG/
 │   └── iu_xray/
 │       ├── images/
 │       │   └── labels_indices_test.json
-│       └── iu_annotation_promptmrg.json
+│       └── <iu_annotation>.json
 ├── models/
 │   ├── blip.py
 │   ├── csm.py
@@ -159,11 +213,13 @@ CSMH-RRG/
 
 ## Training
 
-The scripts use `data/mimic_cxr` by default. To use another location, set
-`MIMIC_CXR_DIR`:
+The scripts use `data/mimic_cxr` by default. Set the data directory, the base
+annotation, and the RADAR annotation before training:
 
 ```bash
 export MIMIC_CXR_DIR=/path/to/mimic_cxr
+export MIMIC_CXR_BASE_ANNOTATION_PATH=/path/to/base_mimic_annotation.json
+export RADAR_ANNOTATION_PATH=/path/to/radar_annotation.json
 bash train_mimic_cxr.sh
 ```
 
@@ -172,10 +228,13 @@ Checkpoints and training outputs are written to the directory specified by
 
 ## Evaluation
 
-Evaluate on MIMIC-CXR:
+Evaluate the Full CSMH-RRG checkpoint on the primary MIMIC-CXR protocol:
 
 ```bash
 export MIMIC_CXR_DIR=/path/to/mimic_cxr
+export MIMIC_CXR_BASE_ANNOTATION_PATH=/path/to/base_mimic_annotation.json
+export RADAR_ANNOTATION_PATH=/path/to/radar_annotation.json
+export CHECKPOINT_PATH=/path/to/primary_mimic_cxr_full/model_best.pth
 bash test_mimic_cxr.sh
 ```
 
@@ -184,11 +243,10 @@ Evaluate on IU X-Ray:
 ```bash
 export IU_XRAY_DIR=/path/to/iu_xray
 export MIMIC_CXR_DIR=/path/to/mimic_cxr
+export IU_XRAY_ANNOTATION_PATH=/path/to/iu_annotation.json
+export CHECKPOINT_PATH=/path/to/primary_mimic_cxr_full/model_best.pth
 bash test_iu_xray.sh
 ```
-
-Update `--load_pretrained` in the corresponding script to point to the desired
-checkpoint.
 
 Generated reports are not saved by default. Pass `--save_reports` to export
 predictions. Ground-truth reports are exported only when both `--save_reports`

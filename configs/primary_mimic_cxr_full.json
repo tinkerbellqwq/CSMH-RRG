@@ -1,0 +1,111 @@
+{
+  "configuration_id": "primary_mimic_cxr_full",
+  "scope": "Primary MIMIC-CXR results reported in the manuscript; this configuration does not represent the separately retrained PromptMRG/REVTAF comparison.",
+  "dataset": {
+    "protocol": "RADAR-filtered MIMIC-CXR split",
+    "split_counts": {
+      "train": 162955,
+      "validation": 1286,
+      "test": 2461
+    },
+    "base_annotation_path": "supplied at runtime through MIMIC_CXR_BASE_ANNOTATION_PATH; its original order defines retrieval-feature and index alignment",
+    "radar_annotation_path": "supplied at runtime through RADAR_ANNOTATION_PATH; radar_annotation.json filters each split by id and replaces the report-generation target with its Findings text",
+    "clinical_context_fields": [
+      "Indication",
+      "History",
+      "Comparison",
+      "Technique"
+    ]
+  },
+  "preprocessing": {
+    "image_size": 224,
+    "resize_shorter_side": 256,
+    "train_augmentation": [
+      "random_crop",
+      "random_rotation_degrees_5"
+    ],
+    "evaluation_crop": "center_crop",
+    "normalization": "ImageNet mean and standard deviation"
+  },
+  "model": {
+    "visual_backbone": "ResNet-101",
+    "clinical_context_encoder": "microsoft/BiomedVLP-CXR-BERT-specialized",
+    "retrieval_k": 21,
+    "prototype_dimension": 512,
+    "curvature_initial": 1.0,
+    "curvature_trainable": true,
+    "prototype_tangent_space_std": 0.1,
+    "feature_norm_scale_tau": 0.9,
+    "distance_scale_initial": 5.0
+  },
+  "selected_checkpoint_evidence": {
+    "filename": "model_best.pth",
+    "sha256": "2eb5363b1ebf985590f2edfc2d71988df31c8db3244ba758a3b939727ac80fc1",
+    "size_bytes": 1045731775,
+    "state_dict": {
+      "prototype_tensor_shape": [
+        18,
+        4,
+        512
+      ],
+      "curvature_final": 0.5000978708267212,
+      "distance_scale_final": 4.282823085784912
+    },
+    "reported_test_metrics": {
+      "BLEU_1": 0.5311620072405437,
+      "BLEU_2": 0.3993254828183426,
+      "BLEU_3": 0.31790491662351267,
+      "BLEU_4": 0.2619956093022484,
+      "METEOR": 0.23468469925550908,
+      "ROUGE_L": 0.39694580187834905,
+      "chexbert_precision_disease_macro": 0.619079692274122,
+      "chexbert_recall_disease_macro": 0.5409298608867331,
+      "chexbert_f1_disease_macro": 0.5638304900199597,
+      "test_examinations": 2461
+    }
+  },
+  "optimization": {
+    "optimizer": "AdamW",
+    "learning_rate": 0.00005,
+    "minimum_learning_rate": 0.000005,
+    "warmup_learning_rate": 0.0000005,
+    "warmup_steps": 2000,
+    "weight_decay": 0.05,
+    "gradient_norm_clip": 1.0,
+    "epochs": 6,
+    "batch_size": 16,
+    "classification_loss_weight": 4,
+    "seed": 456789,
+    "checkpoint_selection_metric": "validation BLEU_4"
+  },
+  "inference": {
+    "beam_size": 3,
+    "minimum_generation_length": 100,
+    "maximum_generation_length": 150,
+    "chexbert_aggregation": "disease_macro"
+  },
+  "environment": {
+    "python": "3.10.18",
+    "pytorch": "2.9.0",
+    "operating_system": "Ubuntu 24.04",
+    "gpu": "NVIDIA GeForce RTX 4090 D"
+  },
+  "upstream_data_and_feature_provenance": {
+    "radar": {
+      "repository": "https://github.com/wjhou/Radar",
+      "revision": "9dc2bf5865bffbfef31a3338b93a18fcdd371385",
+      "annotation_conversion": "data_preparation/annotation_libra2radar.py converts LIBRA train/valid/eval findings files into the train/val/test RADAR annotation structure"
+    },
+    "revtaf_rrg": {
+      "repository": "https://github.com/banbooliang/REVTAF-RRG",
+      "revision": "dc1d1ba035aa832b06540b3cf161fa5e201ce5a0",
+      "retrieval_assets_used": [
+        "medclip_text_features.json",
+        "labels_indices_{train,val,test}.json",
+        "hash_distance.json",
+        "medclip_txt_embeddings/"
+      ],
+      "feature_encoder": "pretrained MedKLIP, as documented by the REVTAF-RRG release"
+    }
+  }
+}

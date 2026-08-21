@@ -1,4 +1,5 @@
-import os, json
+import os
+import json
 import torch
 from torch import nn
 import argparse
@@ -17,20 +18,26 @@ def parse_agrs():
     parser = argparse.ArgumentParser()
 
     # Data input settings
-    parser.add_argument('--image_dir', type=str, default='data/iu_xray/images/', help='the path to the directory containing the data.')
-    parser.add_argument('--ann_path', type=str, default='data/iu_xray/annotation.json', help='the path to the directory containing the data.')
+    parser.add_argument('--image_dir', type=str, default='data/mimic_cxr', help='the path to the directory containing the data.')
+    parser.add_argument('--ann_path', type=str, required=True, help='path to the annotation JSON for the selected experimental protocol.')
+    parser.add_argument(
+        '--radar_annotation_path',
+        type=str,
+        default=None,
+        help='optional RADAR annotation used to filter a base MIMIC-CXR annotation while preserving retrieval-index alignment.',
+    )
     parser.add_argument('--retrieval_data_dir', type=str, default='data/mimic_cxr', help='directory containing retrieval features and indices')
     parser.add_argument('--clinical_features_dir', type=str, default=None, help='directory containing encoded clinical features')
     parser.add_argument('--image_size', type=int, default=224, help='input image size')
 
     # Data loader settings
-    parser.add_argument('--dataset_name', type=str, default='iu_xray', choices=['iu_xray', 'mimic_cxr'], help='the dataset to be used.')
-    parser.add_argument('--threshold', type=int, default=3, help='the cut off frequency for the words.')
+    parser.add_argument('--dataset_name', type=str, default='mimic_cxr', choices=['iu_xray', 'mimic_cxr'], help='the dataset to be used.')
+    parser.add_argument('--threshold', type=int, default=10, help='the cut off frequency for the words.')
     parser.add_argument('--num_workers', type=int, default=2, help='the number of workers for dataloader.')
     parser.add_argument('--batch_size', type=int, default=16, help='the number of samples for a batch')
 
     # Model settings 
-    parser.add_argument('--load_pretrained', type=str, default=None, help='pretrained path if any')
+    parser.add_argument('--load_pretrained', type=str, required=True, help='path to the checkpoint to evaluate.')
 
     # Sample related
     parser.add_argument('--beam_size', type=int, default=3, help='the beam size when beam searching.')
@@ -39,9 +46,9 @@ def parse_agrs():
 
     # Trainer settings
     parser.add_argument('--n_gpu', type=int, default=1, help='the number of gpus to be used.')
-    parser.add_argument('--epochs', type=int, default=100, help='the number of training epochs.')
-    parser.add_argument('--save_dir', type=str, default='results/iu_xray', help='the patch to save the models.')
-    parser.add_argument('--monitor_metric', type=str, default='ce_f1', help='the metric to be monitored.')
+    parser.add_argument('--epochs', type=int, default=6, help='the number of training epochs.')
+    parser.add_argument('--save_dir', type=str, default='results/primary_mimic_cxr_full', help='the path used for evaluation outputs.')
+    parser.add_argument('--monitor_metric', type=str, default='BLEU_4', help='stored for configuration provenance; not used during evaluation.')
     parser.add_argument('--save_reports', action='store_true', help='save generated reports to CSV')
     parser.add_argument('--save_ground_truth_reports', action='store_true', help='also save ground-truth reports; may contain sensitive clinical text')
 
@@ -50,10 +57,10 @@ def parse_agrs():
     parser.add_argument('--min_lr', type=float, default=5e-6, help='.')
     parser.add_argument('--warmup_lr', type=float, default=5e-7, help='.')
     parser.add_argument('--weight_decay', type=float, default=0.05, help='the weight decay.')
-    parser.add_argument('--warmup_steps', type=int, default=5000, help='.')
+    parser.add_argument('--warmup_steps', type=int, default=2000, help='stored for configuration provenance; not used during evaluation.')
 
     # Others
-    parser.add_argument('--seed', type=int, default=9233, help='.')
+    parser.add_argument('--seed', type=int, default=456789, help='random seed.')
     parser.add_argument('--distributed', default=False, type=bool)
     parser.add_argument('--dist_url', default='env://', help='url used to set up distributed     training')
     parser.add_argument('--device', default='cuda')
@@ -61,10 +68,21 @@ def parse_agrs():
     # cls head
     parser.add_argument('--cls_weight', type=float, default=4, help='Loss weight of classification branch.')
     parser.add_argument('--clip_k', type=int, default=21, help='Number of retrieved reports from database.')
+    parser.add_argument(
+        '--ce_aggregation',
+        choices=['disease_macro', 'example'],
+        default='disease_macro',
+        help='CheXbert aggregation used for the primary reported CE metrics.',
+    )
 
     # prototypes 
-    parser.add_argument('--prototypes_dim', type=int, default=256, help='the dim of the prototypes')
-    parser.add_argument('--prototypes_train_c', action='store_true', help='whether train the param c')
+    parser.add_argument('--prototypes_dim', type=int, default=512, help='the dimension of the hyperbolic prototypes.')
+    parser.add_argument(
+        '--prototypes_train_c',
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help='jointly optimize the Poincare-ball curvature parameter.',
+    )
     args = parser.parse_args()
     return args
 

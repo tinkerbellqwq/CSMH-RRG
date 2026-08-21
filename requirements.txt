@@ -1,9 +1,14 @@
 transformers==4.25.0
-torch
+torch==2.9.0
 torchvision
+numpy
 opencv-python
 scipy
 pandas
 scikit-learn
 timm
 fairscale
+Pillow
+pycocoevalcap
+setproctitle
+tqdm

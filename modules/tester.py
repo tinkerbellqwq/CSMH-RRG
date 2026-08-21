@@ -98,7 +98,9 @@ class Tester(BaseTester):
 
             test_met = self.metric_ftns({i: [gt] for i, gt in enumerate(test_gts)},
                                         {i: [re] for i, re in enumerate(test_res)})
-            test_ce = self.chexbert_metrics.compute(test_gts, test_res)
+            test_ce = self.chexbert_metrics.compute(
+                test_gts, test_res, aggregation=self.args.ce_aggregation
+            )
 
             log.update(**{'test_' + k: v for k, v in test_met.items()})
             log.update(**{'test_' + k: v for k, v in test_ce.items()})

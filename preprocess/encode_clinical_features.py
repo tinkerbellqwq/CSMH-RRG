@@ -1,14 +1,15 @@
+import argparse
 import json
-import torch
-import numpy as np
-from tqdm import tqdm
 import os
+import numpy as np
+import torch
+from tqdm import tqdm
 from transformers import AutoTokenizer, AutoModel
 
-class MedKLIPEncoder:
-    def __init__(self, model_path='../BiomedVLP-CXR-BERT-specialized', device='cuda'):
+class CXRBERTClinicalEncoder:
+    def __init__(self, model_path, device='cuda'):
         """
-        Initialize the MedKLIP encoder
+        Encode clinical-context text with BiomedVLP-CXR-BERT-specialized.
         """
         self.device = device
         print(f'Loading model from {model_path}...')
@@ -51,7 +52,29 @@ class MedKLIPEncoder:
         return np.concatenate(all_features, axis=0)
 
 def main():
-    clinical_texts_path = '../data/mimic_cxr/clinical_context_texts.json'
+    parser = argparse.ArgumentParser(
+        description='Encode aligned MIMIC-CXR clinical-context fields with CXR-BERT.'
+    )
+    parser.add_argument(
+        '--clinical_texts_path',
+        default='data/mimic_cxr/clinical_context_texts.json',
+        help='JSON produced by extract_clinical_context.py',
+    )
+    parser.add_argument(
+        '--output_dir',
+        default='data/mimic_cxr/clinical_features',
+        help='directory for split-specific feature files',
+    )
+    parser.add_argument(
+        '--model_path',
+        default='BiomedVLP-CXR-BERT-specialized',
+        help='local Hugging Face directory for microsoft/BiomedVLP-CXR-BERT-specialized',
+    )
+    parser.add_argument('--batch_size', type=int, default=32, help='CXR-BERT encoding batch size.')
+    parser.add_argument('--device', default=None, help='torch device; defaults to cuda when available.')
+    args = parser.parse_args()
+
+    clinical_texts_path = args.clinical_texts_path
     
     if not os.path.exists(clinical_texts_path):
         print(f'Error: {clinical_texts_path} not found!')
@@ -61,9 +84,9 @@ def main():
     with open(clinical_texts_path, 'r') as f:
         clinical_texts = json.load(f)
     
-    device = 'cuda' if torch.cuda.is_available() else 'cpu'
+    device = args.device or ('cuda' if torch.cuda.is_available() else 'cpu')
     print(f'Using device: {device}')
-    encoder = MedKLIPEncoder(device=device)
+    encoder = CXRBERTClinicalEncoder(args.model_path, device=device)
     
 
     for split in ['train', 'val', 'test']:
@@ -82,14 +105,14 @@ def main():
         texts = [t if t else '[NO CLINICAL CONTEXT]' for t in texts]
         
         print(f'\nEncoding {len(texts)} texts...')
-        features = encoder.encode_text(texts, batch_size=32)
+        features = encoder.encode_text(texts, batch_size=args.batch_size)
         
         print(f'Encoded features shape: {features.shape}')
         print(f'Feature stats: mean={features.mean():.4f}, std={features.std():.4f}')
         
         features_dict = {img_id: features[i] for i, img_id in enumerate(image_ids)}
         
-        output_dir = '../data/mimic_cxr/clinical_features'
+        output_dir = args.output_dir
         os.makedirs(output_dir, exist_ok=True)
         output_path = os.path.join(output_dir, f'{split}_clinical_features.npy')
         
@@ -112,7 +135,7 @@ def main():
         'encoding_method': 'cls_token'
     }
     
-    config_path = '../data/mimic_cxr/clinical_features/config.json'
+    config_path = os.path.join(args.output_dir, 'config.json')
     with open(config_path, 'w') as f:
         json.dump(config, f, indent=2)
     print(f'\nSaved config to {config_path}')
